@@ -9,11 +9,18 @@ A packet analyzer built from scratch in Python — no Scapy, no libpcap wrappers
 - [x] **v0.3** DNS decoding (queries, answers, name compression, NXDOMAIN)
 - [x] **v0.4** Filters (`--proto tcp --port 443 --host 8.8.8.8`)
 - [x] **v0.5** Follow a TCP stream (out-of-order + retransmit reassembly)
-- [ ] **v0.6** Save and read `.pcap` files
+- [x] **v0.6** Save and read `.pcap` files (opens in Wireshark) + a sample capture
 - [ ] **v0.7** Live terminal dashboard with top talkers
 - [ ] **v1.0** Tests in CI, demo GIF, write-up
 
-## Run it (Linux)
+## Try it in 10 seconds (no root needed)
+
+```bash
+python3 -m pysniff -r examples/sample.pcap
+python3 -m pysniff -r examples/sample.pcap --follow 0
+```
+
+## Run it live (Linux)
 
 ```bash
 sudo python3 -m pysniff            # all interfaces
@@ -22,6 +29,7 @@ sudo python3 -m pysniff --proto tcp --port 443   # filters combine with AND
 sudo python3 -m pysniff --proto dns
 sudo python3 -m pysniff --port 80 --streams        # list conversations when you hit Ctrl+C
 sudo python3 -m pysniff --port 80 --follow 0       # rebuild what stream 0 said, both ways
+sudo python3 -m pysniff -w capture.pcap             # save it, then open in Wireshark
 ```
 
 Example output:
