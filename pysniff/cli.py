@@ -36,7 +36,8 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--host", help="source or destination IPv4 address")
     s = parser.add_argument_group("TCP streams (shown when the capture ends: Ctrl+C or -c)")
     s.add_argument("--streams", action="store_true", help="list every TCP conversation")
-    s.add_argument("--follow", metavar="N|IP:PORT", help="reassemble one stream's data, like Wireshark's Follow TCP Stream")
+    s.add_argument("--follow", metavar="N|IP:PORT",
+                   help="reassemble one stream's data, like Wireshark's Follow TCP Stream")
     return parser
 
 

@@ -1,4 +1,24 @@
-"""DNS message parsing (application layer, RFC 1035), including name compression."""
+"""DNS message parsing (application layer, RFC 1035), including name compression.
+
+DNS turns names (github.com) into addresses (140.82.112.4). A client sends a
+query, usually over UDP port 53, and a resolver sends back a response with the
+same ID and the answers.
+
+DNS message layout:
+
+    +------------------+  12-byte header:
+    |      header      |    ID (matches query to response) | flags | 4 counts
+    +------------------+
+    |    questions     |  name + type (A, AAAA, MX...) + class
+    +------------------+
+    |     answers      |  name + type + class + TTL + data length + data
+    +------------------+
+    | authority / extra|  (we skip these)
+    +------------------+
+
+Flags we use: the top bit (QR) is 0 for a query and 1 for a response, and the
+bottom 4 bits are the response code (0 = OK, 3 = NXDOMAIN "no such name").
+"""
 import socket
 import struct
 from dataclasses import dataclass, field
@@ -26,7 +46,7 @@ def read_name(data: bytes, offset: int, depth: int = 0) -> tuple[str, int]:
             pointer = struct.unpack("!H", data[offset:offset + 2])[0] & 0x3FFF
             rest, _ = read_name(data, pointer, depth + 1)
             labels.append(rest)
-            return ".".join(l for l in labels if l), offset + 2
+            return ".".join(label for label in labels if label), offset + 2
         if length == 0:
             return ".".join(labels), offset + 1
         offset += 1
@@ -82,7 +102,9 @@ class DNSMessage:
     def parse(cls, data: bytes) -> "DNSMessage":
         if len(data) < 12:
             raise ValueError("message too short for a DNS header")
+        # qd/an/ns/ar = how many questions, answers, authority and additional records follow
         msg_id, flags, qd, an, _ns, _ar = struct.unpack("!HHHHHH", data[:12])
+        # 0x8000 = binary 1000 0000 0000 0000: the QR bit. 0x000F = the low 4 bits: RCODE.
         msg = cls(msg_id, bool(flags & 0x8000), flags & 0x000F)
         offset = 12
         for _ in range(qd):
@@ -92,6 +114,7 @@ class DNSMessage:
             msg.questions.append(DNSQuestion(name, qtype))
         for _ in range(an):
             name, offset = read_name(data, offset)
+            # TTL = seconds the answer may be cached. rdlength = size of the data that follows.
             rtype, _rclass, ttl, rdlength = struct.unpack("!HHIH", data[offset:offset + 10])
             offset += 10
             rdata = data[offset:offset + rdlength]
