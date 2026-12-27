@@ -5,7 +5,7 @@ A packet analyzer built from scratch in Python — no Scapy, no libpcap wrappers
 ## Roadmap
 
 - [x] **v0.1** Live capture (AF_PACKET) + Ethernet and IPv4 decoding
-- [ ] **v0.2** TCP and UDP decoding (ports, flags, sequence numbers)
+- [x] **v0.2** TCP and UDP decoding (ports, flags, sequence numbers, service names)
 - [ ] **v0.3** DNS decoding (queries, answers, name compression)
 - [ ] **v0.4** Filters (`--proto tcp --port 443 --host 8.8.8.8`)
 - [ ] **v0.5** Follow a TCP stream
@@ -23,8 +23,10 @@ sudo python3 -m pysniff -i eth0 -c 20
 Example output:
 
 ```
-15:59:02.114    192.168.1.10 -> 8.8.8.8          UDP   ttl=64 len=60
-15:59:02.131         8.8.8.8 -> 192.168.1.10     UDP   ttl=117 len=76
+16:05:11.402     192.168.1.10:53000 -> 8.8.8.8:53             UDP/dns      len=32
+16:05:11.419           8.8.8.8:53 -> 192.168.1.10:53000     UDP/dns      len=48
+16:05:11.431     192.168.1.10:51000 -> 140.82.112.4:443       TCP/https    [SYN] seq=1000 ack=0 win=64240 len=0
+16:05:11.447     140.82.112.4:443 -> 192.168.1.10:51000     TCP/https    [SYN,ACK] seq=88211 ack=1001 win=65535 len=0
 ```
 
 ## Tests
