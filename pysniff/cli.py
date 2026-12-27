@@ -1,8 +1,10 @@
 """Command line entry point: sudo python -m pysniff [-i eth0] [-c 10]"""
 import argparse
+import struct
 from datetime import datetime
 
 from .capture import packets
+from .protocols.dns import DNSMessage
 from .protocols.ethernet import EthernetFrame
 from .protocols.ipv4 import IPv4Packet
 from .protocols.ports import service
@@ -29,6 +31,11 @@ def describe(frame: bytes) -> str:
         src, dst = f"{ip.src}:{udp.src_port}", f"{ip.dst}:{udp.dst_port}"
         detail = f"len={len(udp.payload)}"
         app = service(udp.src_port, udp.dst_port)
+        if app in ("dns", "mdns"):
+            try:
+                detail = DNSMessage.parse(udp.payload).summary()
+            except (ValueError, struct.error):
+                detail += " (undecodable DNS)"
     else:
         app = None
 
