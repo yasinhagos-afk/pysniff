@@ -8,6 +8,7 @@
     sudo python3 -m pysniff --port 80 --follow 0     # print what stream 0 said, both ways
     sudo python3 -m pysniff -w capture.pcap          # save to a file (opens in Wireshark)
     python3 -m pysniff -r examples/sample.pcap       # read a file: no root needed
+    sudo python3 -m pysniff --stats                  # live dashboard: top talkers, protocols, DNS
 """
 import argparse
 import time
@@ -18,6 +19,7 @@ from .decode import decode
 from .filters import Filter
 from .output import format_line
 from .pcap import PcapWriter, read_pcap
+from .stats import LiveDashboard, TrafficStats, render
 from .streams import StreamTracker, format_follow, format_stream_table
 
 
@@ -27,6 +29,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("-c", "--count", type=int, default=0, help="stop after N matching packets")
     parser.add_argument("-r", "--read", metavar="FILE", help="read packets from a .pcap file instead of the network")
     parser.add_argument("-w", "--write", metavar="FILE", help="also save matching packets to a .pcap file")
+    parser.add_argument("--stats", action="store_true", help="show a live dashboard instead of one line per packet")
     f = parser.add_argument_group("filters (all must match)")
     f.add_argument("--proto", choices=["tcp", "udp", "icmp", "dns", "arp"], help="protocol")
     f.add_argument("--port", type=int, help="source or destination port")
@@ -51,6 +54,8 @@ def main(argv=None) -> None:
     flt = Filter(args.proto, args.port, args.host)
     tracker = StreamTracker()
     writer = PcapWriter(args.write) if args.write else None
+    stats = TrafficStats()
+    dashboard = LiveDashboard(stats) if args.stats and not args.read else None
     shown = 0
     try:
         for timestamp, frame in source(args):
@@ -60,7 +65,10 @@ def main(argv=None) -> None:
             if writer:
                 writer.write(timestamp, frame)
             tracker.add(pkt)
-            if not args.follow:  # when following, keep the screen for the conversation
+            stats.add(pkt)
+            if dashboard:
+                dashboard.maybe_draw()
+            elif not (args.follow or args.stats):  # those modes print a report at the end
                 print(format_line(pkt))
             shown += 1
             if args.count and shown >= args.count:
@@ -74,6 +82,8 @@ def main(argv=None) -> None:
     finally:
         if writer:
             writer.close()
+    if args.stats:
+        print(("\x1b[2J\x1b[H" if dashboard else "") + render(stats))
     report_streams(tracker, args)
 
 
