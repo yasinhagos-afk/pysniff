@@ -1,15 +1,6 @@
-import socket
-import struct
-
 from pysniff.protocols.ethernet import EthernetFrame
 from pysniff.protocols.ipv4 import IPv4Packet
-
-
-def build_ipv4(src="192.168.1.10", dst="8.8.8.8", proto=17, payload=b"hello"):
-    total = 20 + len(payload)
-    header = struct.pack("!BBHHHBBH4s4s", 0x45, 0, total, 1, 0, 64, proto, 0,
-                         socket.inet_aton(src), socket.inet_aton(dst))
-    return header + payload
+from tests.helpers import build_ipv4
 
 
 def test_ethernet_parse():
@@ -29,3 +20,8 @@ def test_ipv4_parse():
     assert ip.proto_name == "UDP"
     assert (ip.src, ip.dst) == ("192.168.1.10", "8.8.8.8")
     assert ip.payload == b"hello"
+
+
+def test_ipv4_ignores_ethernet_padding():
+    ip = IPv4Packet.parse(build_ipv4(payload=b"hi") + b"\x00" * 10)
+    assert ip.payload == b"hi"

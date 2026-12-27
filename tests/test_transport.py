@@ -1,22 +1,9 @@
-import struct
-
-from pysniff.cli import describe
+from pysniff.decode import decode
+from pysniff.output import format_line
 from pysniff.protocols.ports import service
 from pysniff.protocols.tcp import TCPSegment
 from pysniff.protocols.udp import UDPDatagram
-from tests.test_parsers import build_ipv4
-
-
-def build_tcp(src=51000, dst=443, seq=1000, ack=0, flags=0x02, payload=b""):
-    return struct.pack("!HHIIBBHHH", src, dst, seq, ack, 5 << 4, flags, 64240, 0, 0) + payload
-
-
-def build_udp(src=53000, dst=53, payload=b"query"):
-    return struct.pack("!HHHH", src, dst, 8 + len(payload), 0) + payload
-
-
-def eth(ip_packet):
-    return b"\xaa" * 6 + b"\xbb" * 6 + b"\x08\x00" + ip_packet
+from tests.helpers import build_tcp, build_udp, tcp_frame, udp_frame
 
 
 def test_tcp_syn():
@@ -44,12 +31,17 @@ def test_service_lookup():
     assert service(40000, 40001) is None
 
 
-def test_describe_tcp_line():
-    line = describe(eth(build_ipv4(proto=6, payload=build_tcp())))
-    assert "192.168.1.10:51000" in line and "8.8.8.8:443" in line
+def test_format_tcp_line():
+    line = format_line(decode(tcp_frame(), 0))
+    assert "192.168.1.10:51000" in line and "140.82.112.4:443" in line
     assert "TCP/https" in line and "[SYN]" in line
 
 
-def test_describe_udp_line():
-    line = describe(eth(build_ipv4(proto=17, payload=build_udp())))
-    assert "UDP/dns" in line
+def test_format_udp_line():
+    assert "UDP/dns" in format_line(decode(udp_frame(), 0))
+
+
+def test_malformed_packet_does_not_crash():
+    pkt = decode(udp_frame(payload=b"\x00\x01"), 0)  # 2 bytes is not a DNS message
+    assert pkt.error
+    assert "malformed" in format_line(pkt)

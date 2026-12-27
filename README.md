@@ -7,7 +7,7 @@ A packet analyzer built from scratch in Python — no Scapy, no libpcap wrappers
 - [x] **v0.1** Live capture (AF_PACKET) + Ethernet and IPv4 decoding
 - [x] **v0.2** TCP and UDP decoding (ports, flags, sequence numbers, service names)
 - [x] **v0.3** DNS decoding (queries, answers, name compression, NXDOMAIN)
-- [ ] **v0.4** Filters (`--proto tcp --port 443 --host 8.8.8.8`)
+- [x] **v0.4** Filters (`--proto tcp --port 443 --host 8.8.8.8`)
 - [ ] **v0.5** Follow a TCP stream
 - [ ] **v0.6** Save and read `.pcap` files
 - [ ] **v0.7** Live terminal dashboard with top talkers
@@ -18,6 +18,8 @@ A packet analyzer built from scratch in Python — no Scapy, no libpcap wrappers
 ```bash
 sudo python3 -m pysniff            # all interfaces
 sudo python3 -m pysniff -i eth0 -c 20
+sudo python3 -m pysniff --proto tcp --port 443   # filters combine with AND
+sudo python3 -m pysniff --proto dns
 ```
 
 Example output:

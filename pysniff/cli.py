@@ -1,61 +1,47 @@
-"""Command line entry point: sudo python -m pysniff [-i eth0] [-c 10]"""
+"""Command line entry point.
+
+    sudo python3 -m pysniff                      # everything, all interfaces
+    sudo python3 -m pysniff -i eth0 -c 20        # 20 packets from eth0
+    sudo python3 -m pysniff --proto tcp --port 443
+    sudo python3 -m pysniff --host 8.8.8.8
+"""
 import argparse
-import struct
-from datetime import datetime
+import time
 
 from .capture import packets
-from .protocols.dns import DNSMessage
-from .protocols.ethernet import EthernetFrame
-from .protocols.ipv4 import IPv4Packet
-from .protocols.ports import service
-from .protocols.tcp import TCPSegment
-from .protocols.udp import UDPDatagram
+from .decode import decode
+from .filters import Filter
+from .output import format_line
 
 
-def describe(frame: bytes) -> str:
-    eth = EthernetFrame.parse(frame)
-    ts = datetime.now().strftime("%H:%M:%S.%f")[:-3]
-    if eth.ethertype != 0x0800:
-        return f"{ts}  {eth.src_mac} -> {eth.dst_mac}  {eth.proto_name}"
-
-    ip = IPv4Packet.parse(eth.payload)
-    src, dst, detail = ip.src, ip.dst, f"ttl={ip.ttl} len={ip.total_length}"
-
-    if ip.protocol == 6:
-        tcp = TCPSegment.parse(ip.payload)
-        src, dst = f"{ip.src}:{tcp.src_port}", f"{ip.dst}:{tcp.dst_port}"
-        detail = f"[{tcp.flags_str}] seq={tcp.seq} ack={tcp.ack} win={tcp.window} len={len(tcp.payload)}"
-        app = service(tcp.src_port, tcp.dst_port)
-    elif ip.protocol == 17:
-        udp = UDPDatagram.parse(ip.payload)
-        src, dst = f"{ip.src}:{udp.src_port}", f"{ip.dst}:{udp.dst_port}"
-        detail = f"len={len(udp.payload)}"
-        app = service(udp.src_port, udp.dst_port)
-        if app in ("dns", "mdns"):
-            try:
-                detail = DNSMessage.parse(udp.payload).summary()
-            except (ValueError, struct.error):
-                detail += " (undecodable DNS)"
-    else:
-        app = None
-
-    label = ip.proto_name + (f"/{app}" if app else "")
-    return f"{ts}  {src:>21} -> {dst:<21}  {label:<12} {detail}"
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="pysniff packet analyzer")
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pysniff", description="A packet analyzer built from scratch.")
     parser.add_argument("-i", "--interface", help="interface to capture on (default: all)")
-    parser.add_argument("-c", "--count", type=int, default=0, help="stop after N packets")
-    args = parser.parse_args()
+    parser.add_argument("-c", "--count", type=int, default=0, help="stop after N matching packets")
+    f = parser.add_argument_group("filters (all must match)")
+    f.add_argument("--proto", choices=["tcp", "udp", "icmp", "dns", "arp"], help="protocol")
+    f.add_argument("--port", type=int, help="source or destination port")
+    f.add_argument("--host", help="source or destination IPv4 address")
+    return parser
 
-    for n, frame in enumerate(packets(args.interface), start=1):
-        try:
-            print(describe(frame))
-        except ValueError as err:
-            print(f"malformed frame: {err}")
-        if args.count and n >= args.count:
-            break
+
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
+    flt = Filter(args.proto, args.port, args.host)
+    shown = 0
+    try:
+        for frame in packets(args.interface):
+            pkt = decode(frame, time.time())
+            if not flt.matches(pkt):
+                continue
+            print(format_line(pkt))
+            shown += 1
+            if args.count and shown >= args.count:
+                break
+    except KeyboardInterrupt:
+        pass  # Ctrl+C is the normal way to stop a capture
+    except PermissionError:
+        raise SystemExit("Raw sockets need root. Try: sudo python3 -m pysniff")
 
 
 if __name__ == "__main__":

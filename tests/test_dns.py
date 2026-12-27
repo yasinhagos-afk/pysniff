@@ -1,25 +1,11 @@
 import struct
 
-from pysniff.cli import describe
+import pytest
+
+from pysniff.decode import decode
+from pysniff.output import format_line
 from pysniff.protocols.dns import DNSMessage, read_name
-from tests.test_parsers import build_ipv4
-from tests.test_transport import build_udp, eth
-
-
-def encode_name(name):
-    return b"".join(bytes([len(p)]) + p.encode() for p in name.split(".")) + b"\x00"
-
-
-def build_query(name="github.com", qtype=1, msg_id=0x1234):
-    return struct.pack("!HHHHHH", msg_id, 0x0100, 1, 0, 0, 0) + encode_name(name) + struct.pack("!HH", qtype, 1)
-
-
-def build_response(name="github.com", ip=bytes([140, 82, 112, 4])):
-    header = struct.pack("!HHHHHH", 0x1234, 0x8180, 1, 1, 0, 0)
-    question = encode_name(name) + struct.pack("!HH", 1, 1)
-    # answer name is a compression pointer back to offset 12 (the question name)
-    answer = b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 60, 4) + ip
-    return header + question + answer
+from tests.helpers import build_query, build_response, encode_name, udp_frame
 
 
 def test_read_plain_name():
@@ -50,11 +36,10 @@ def test_nxdomain():
 
 
 def test_pointer_loop_is_rejected():
-    import pytest
     with pytest.raises(ValueError):
         read_name(b"\xc0\x00", 0)
 
 
-def test_describe_shows_dns_summary():
-    line = describe(eth(build_ipv4(proto=17, payload=build_udp(payload=build_query()))))
+def test_line_shows_dns_summary():
+    line = format_line(decode(udp_frame(payload=build_query()), 0))
     assert "UDP/dns" in line and "query A github.com" in line
